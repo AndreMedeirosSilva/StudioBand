@@ -42,6 +42,30 @@ const initialProfile: UserProfile = {
   ownerStudioId: null,
 };
 
+function withFallbackTimeout<T>(promise: Promise<T>, fallback: T, ms: number): Promise<T> {
+  return new Promise<T>((resolve) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      resolve(fallback);
+    }, ms);
+    promise
+      .then((value) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(value);
+      })
+      .catch(() => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(fallback);
+      });
+  });
+}
+
 function normalizeScreen(raw: string): Screen {
   if (raw === 'welcome') return 'auth';
   return SCREENS.includes(raw as Screen) ? (raw as Screen) : 'auth';
@@ -104,10 +128,16 @@ export function AppNavigator() {
 
   useEffect(() => {
     let cancelled = false;
+    const hardStop = setTimeout(() => {
+      if (cancelled) return;
+      skipSaveRef.current = false;
+      setHydrated(true);
+      setScreen((prev) => (prev === 'auth' || prev === 'register' ? prev : 'auth'));
+    }, 12000);
     (async () => {
       try {
-        const remoteProfile = await hydrateProfileFromSupabase();
-        const saved = await loadPersistedSession();
+        const remoteProfile = await withFallbackTimeout(hydrateProfileFromSupabase(), null, 7000);
+        const saved = await withFallbackTimeout(loadPersistedSession(), null, 5000);
         if (!cancelled && remoteProfile) {
           setProfile(remoteProfile);
           if (
@@ -138,6 +168,7 @@ export function AppNavigator() {
           setScreen('auth');
         }
       } finally {
+        clearTimeout(hardStop);
         if (!cancelled) {
           skipSaveRef.current = false;
           setHydrated(true);
@@ -146,6 +177,7 @@ export function AppNavigator() {
     })();
     return () => {
       cancelled = true;
+      clearTimeout(hardStop);
     };
   }, []);
 

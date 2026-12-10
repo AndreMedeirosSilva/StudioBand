@@ -3,6 +3,9 @@ require('dotenv').config();
 /** Expo só embute `EXPO_PUBLIC_*` no bundle; `NEXT_PUBLIC_*` entra via `extra`. */
 module.exports = ({ config }) => ({
   ...config,
+  plugins: Array.from(
+    new Set([...(config.plugins ?? []), 'expo-image', 'expo-web-browser']),
+  ),
   extra: {
     ...(config.extra ?? {}),
     supabaseUrl:
